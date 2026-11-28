@@ -1,6 +1,6 @@
 # Repo-wide and infrastructure commands. The TypeScript packages have npm
 # scripts of their own: `npm run dev` starts the backend.
-.PHONY: help install db dev fmt check clean aws-up aws-deploy aws-image aws-migrate aws-start aws-open aws-close aws-down
+.PHONY: help install db dev fmt check clean aws-up aws-deploy aws-image aws-migrate aws-cost aws-start aws-open aws-close aws-down
 
 help:
 	@echo "DashGen — available commands:"
@@ -14,6 +14,7 @@ help:
 	@echo "  make aws-deploy Deploy the backend's code: your own code's image in a dev session, the migrations, then the backend"
 	@echo "  make aws-image  Build your own code's image for ARM, and push it to ECR as dev"
 	@echo "  make aws-migrate  Run the migrations and the seed on AWS, as a one-off ECS task"
+	@echo "  make aws-cost   Print npm run cost for the session's own runs: each day's questions, cost and latency. For the final numbers: make aws-close, then make aws-cost > costs.txt, then make aws-down, which deletes them"
 	@echo "  make aws-start  Run the backend on ECS, on the session's image, until it's healthy"
 	@echo "  make aws-open   Open the API's door: CloudFront sends /api/* to the session's backend"
 	@echo "  make aws-close  Close the API's door, and wait for questions in flight to finish"
@@ -100,6 +101,14 @@ aws-image:
 
 aws-migrate:
 	scripts/aws-migrate.sh
+
+# npm run cost for the session's own runs table, as a one-off ECS task on the
+# backend's own image (scripts/aws-cost.sh). make aws-down deletes the
+# database, and the runs go with it, so keep them first: make aws-close, so no
+# more questions come in, then make aws-cost > costs.txt. The @ keeps make
+# from printing the command, so the file holds only the report.
+aws-cost:
+	@scripts/aws-cost.sh
 
 aws-start:
 	scripts/aws-start.sh

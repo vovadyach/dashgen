@@ -5,7 +5,7 @@ import { after, before, describe, it } from "node:test";
 import { eq } from "drizzle-orm";
 
 import { isRetryable } from "../../src/db.ts";
-import { costByDay, type NewRun, saveRun } from "../../src/runs/index.ts";
+import { costReport, type NewRun, saveRun } from "../../src/runs/index.ts";
 import { runs } from "../../src/runs/schema.ts";
 import { QUESTION } from "../fixtures/agent.ts";
 import { createTestDb, type TestDb, unreachableDb } from "../helpers/db.ts";
@@ -116,31 +116,68 @@ describe("runs table", () => {
   });
 });
 
-describe("costByDay", () => {
-  it("adds up each UTC day's questions and cost, newest day first", async () => {
-    // Long ago, so the runs other tests save today stay out of it.
-    const ranAt = (createdAt: string, costUsd: string) => ({
+describe("costReport", () => {
+  // A database of its own, so the total counts only these tests' runs.
+  let reportDb: TestDb | undefined;
+
+  before(async () => {
+    reportDb = await createTestDb();
+  });
+
+  after(() => reportDb?.drop());
+
+  const ownDb = () => {
+    assert.ok(reportDb);
+    return reportDb.db;
+  };
+
+  // First, before the next test saves its runs.
+  it("has no days and no total while there are no runs", async () => {
+    assert.deepEqual(await costReport(ownDb()), {
+      days: [],
+      total: undefined,
+    });
+  });
+
+  it("adds up each UTC day's questions, cost and latency, newest day first, and all the runs in the total", async () => {
+    const ranAt = (createdAt: string, costUsd: string, latencyMs: number) => ({
       ...finishedRun(),
       createdAt: new Date(createdAt),
       costUsd,
+      latencyMs,
     });
-    await db()
+    await ownDb()
       .insert(runs)
       .values([
-        ranAt("2020-01-01T08:00:00Z", "0.004000"),
-        ranAt("2020-01-01T23:59:59Z", "0.006000"),
+        ranAt("2020-01-01T08:00:00Z", "0.004000", 1_000),
+        ranAt("2020-01-01T23:59:59Z", "0.006000", 3_000),
         // A second later is the next day, in UTC.
-        ranAt("2020-01-02T00:00:00Z", "0.010000"),
+        ranAt("2020-01-02T00:00:00Z", "0.010000", 8_000),
       ]);
 
-    const days = (await costByDay(db())).filter((day) =>
-      day.day.startsWith("2020-"),
-    );
-
-    assert.deepEqual(days, [
-      { day: "2020-01-02", questions: 1, costUsd: 0.01 },
-      { day: "2020-01-01", questions: 2, costUsd: 0.01 },
-    ]);
+    assert.deepEqual(await costReport(ownDb()), {
+      days: [
+        {
+          day: "2020-01-02",
+          questions: 1,
+          costUsd: 0.01,
+          medianMs: 8_000,
+          p95Ms: 8_000,
+        },
+        // Between the day's 2 runs: halfway for the median, and 95% of the
+        // way for p95.
+        {
+          day: "2020-01-01",
+          questions: 2,
+          costUsd: 0.01,
+          medianMs: 2_000,
+          p95Ms: 2_900,
+        },
+      ],
+      // From all 3 runs, not from the days: p95 is 90% of the way from the
+      // second-slowest run to the slowest.
+      total: { questions: 3, costUsd: 0.02, medianMs: 3_000, p95Ms: 7_500 },
+    });
   });
 
   it("tries the read once more when the database can't be reached, then gives up", async () => {
@@ -148,7 +185,7 @@ describe("costByDay", () => {
     const down = unreachableDb(log);
     try {
       await assert.rejects(
-        costByDay(down, { log, retryDelayMs: () => 0 }),
+        costReport(down, { log, retryDelayMs: () => 0 }),
         (error) => isRetryable(error),
       );
     } finally {

@@ -86,22 +86,59 @@ describe("createRunStore", () => {
 });
 
 describe("formatCosts", () => {
-  it("lists each day as it comes, with its cost per question, and a total under them", () => {
+  it("lists each day as it comes, with its cost per question and its latency in seconds, and the total under them", () => {
     assert.equal(
-      formatCosts([
-        { day: "2026-11-02", questions: 42, costUsd: 0.4637 },
-        { day: "2026-11-01", questions: 3, costUsd: 0.0129 },
-      ]),
+      formatCosts({
+        days: [
+          {
+            day: "2026-11-02",
+            questions: 42,
+            costUsd: 0.4637,
+            medianMs: 4_200,
+            p95Ms: 9_800,
+          },
+          {
+            day: "2026-11-01",
+            questions: 3,
+            costUsd: 0.0129,
+            medianMs: 3_100,
+            p95Ms: 3_900,
+          },
+        ],
+        total: {
+          questions: 45,
+          costUsd: 0.4766,
+          medianMs: 4_100,
+          p95Ms: 9_700,
+        },
+      }),
       [
-        "Day (UTC)    Questions      Cost   Per question",
-        "2026-11-02          42   $0.4637        $0.0110",
-        "2026-11-01           3   $0.0129        $0.0043",
-        "Total               45   $0.4766        $0.0106",
+        "Day (UTC)    Questions      Cost   Per question   Median     p95",
+        "2026-11-02          42   $0.4637        $0.0110    4.2 s   9.8 s",
+        "2026-11-01           3   $0.0129        $0.0043    3.1 s   3.9 s",
+        "Total               45   $0.4766        $0.0106    4.1 s   9.7 s",
+      ].join("\n"),
+    );
+  });
+
+  it("widens a column for a latency of 10 seconds or more", () => {
+    const day = {
+      questions: 1,
+      costUsd: 0.005,
+      medianMs: 12_300,
+      p95Ms: 12_300,
+    };
+    assert.equal(
+      formatCosts({ days: [{ day: "2026-11-02", ...day }], total: day }),
+      [
+        "Day (UTC)    Questions      Cost   Per question   Median      p95",
+        "2026-11-02           1   $0.0050        $0.0050   12.3 s   12.3 s",
+        "Total                1   $0.0050        $0.0050   12.3 s   12.3 s",
       ].join("\n"),
     );
   });
 
   it("says so when there are no runs yet", () => {
-    assert.equal(formatCosts([]), "No runs yet.");
+    assert.equal(formatCosts({ days: [], total: undefined }), "No runs yet.");
   });
 });
