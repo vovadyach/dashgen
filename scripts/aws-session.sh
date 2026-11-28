@@ -399,18 +399,19 @@ require_page_url() {
 
 # Registers a copy of the newest revision of template family $1 in family
 # $2, running image $3, pinned by digest, tagged ImageTag=$4, main or dev, and
-# prints its ARN. Only Terraform registers templates, a revision on each
-# apply, in families of their own, so the copy always has this stack's
-# settings, like the secrets and AI_MODEL. A deploy pins both families to one
-# image (ADR-0017), so the migrations and the backend run the same code,
-# however main moves meanwhile, and the tag tells CI which image a session
-# runs.
+# prints its ARN. $5, when given, is the container's command instead of the
+# template's, as JSON: make aws-cost's copy runs the report, never the
+# migrations. Only Terraform registers templates, a revision on each apply, in
+# families of their own, so the copy always has this stack's settings, like
+# the secrets and AI_MODEL. A deploy pins both families to one image
+# (ADR-0017), so the migrations and the backend run the same code, however
+# main moves meanwhile, and the tag tells CI which image a session runs.
 pin_task_definition() {
   local input arn
   input=$(mktemp)
   aws ecs describe-task-definition --task-definition "$1" \
     --query taskDefinition --output json |
-    FAMILY=$2 IMAGE=$3 IMAGE_TAG=$4 node -e '
+    FAMILY=$2 IMAGE=$3 IMAGE_TAG=$4 COMMAND=${5:-} node -e '
       let text = "";
       process.stdin.on("data", (chunk) => (text += chunk));
       process.stdin.on("end", () => {
@@ -428,8 +429,11 @@ pin_task_definition() {
           if (current[field] !== undefined) copy[field] = current[field];
         }
         copy.family = process.env.FAMILY;
+        const command = process.env.COMMAND
+          ? { command: JSON.parse(process.env.COMMAND) }
+          : {};
         copy.containerDefinitions = copy.containerDefinitions.map(
-          (container) => ({ ...container, image: process.env.IMAGE }),
+          (container) => ({ ...container, image: process.env.IMAGE, ...command }),
         );
         copy.tags = [
           { key: "Project", value: "dashgen" },

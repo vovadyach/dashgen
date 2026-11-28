@@ -96,7 +96,7 @@ npm run db:migrate     # create the tables (set DATABASE_URL in backend/.env fir
 npm run db:seed        # 30 days of hourly sample data, ending this hour
 ```
 
-`npm run cost` prints each day's questions and what they cost, from the `runs` table. The [costs runbook](docs/runbooks/costs.md) has it, how to set Gemini's spend cap, and how to use Claude on a Max plan's credits.
+`npm run cost` prints each day's questions, what they cost and how long they took, from the `runs` table, and `make aws-cost` prints it for an AWS session. The [costs runbook](docs/runbooks/costs.md) has it, how to set Gemini's spend cap, and how to use Claude on a Max plan's credits.
 
 To run the backend the way AWS will, in its container, use `docker compose up`: it starts the databases, applies the migrations and the seed, then starts the backend on :3000. Stop `npm run dev` first, since both use port 3000.
 

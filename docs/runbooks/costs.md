@@ -44,7 +44,7 @@ The $100 Claude Max plan includes $100 of Claude API credits a month, for API ke
 - Unused credits expire at the end of each billing cycle. A new subscriber can link an organization after 7 days on the plan.
 - Only one organization can be linked, and only Anthropic's support can change which. You need its Owner, Admin or Billing role.
 - The credits don't change Claude Code's limits, and Claude Code doesn't use them.
-- On `claude-haiku-5-5`, a question costs at most about $0.004, so 150 questions a day use at most about $18 a month.
+- On `claude-haiku-5-5`, a question costs at most about $0.0055: 24,000 input tokens, and 6 replies of 1,024 output tokens. So 150 questions a day use at most $0.82 a day, about $25 a month.
 - CI's evals use about $0.05 a run, on each push to a pull request that changes the agent.
 - A key with an expiry date needs a new one before then. The local key goes in `backend/.env` and in `TF_VAR_anthropic_api_key` at the next `make aws-up`, and CI's key in the GitHub secret. Then delete the old one. A session that's already up keeps the old key until `make aws-down`.
 
@@ -59,23 +59,25 @@ For the first 2 or 3 days after you share the demo, set `DAILY_CAP=300` in `back
 | 150, the default | $1.65 a day |
 | 300 | $3.30 a day, so about $10 for 3 days, within the $20 spend cap |
 
-On `claude-haiku-5-5`, at most about $0.004 a question, 300 questions a day cost at most about $1.20, well within the month's credits.
+On `claude-haiku-5-5`, at most about $0.0055 a question, 300 questions a day cost at most about $1.64, well within the month's credits.
 
 The day's count stays as it is: with 150 used, raising the cap to 300 lets 150 more questions through that day.
 
 ## See what questions cost
 
-`npm run cost` reads the `runs` table: each UTC day's questions, what they cost, and the cost per question.
+`npm run cost` reads the `runs` table: each UTC day's questions, what they cost, the cost per question, and how long the agent took to answer them. Half the questions took up to the median, and 95 in 100 up to p95.
 
 ```
-Day (UTC)    Questions      Cost   Per question
-2026-11-02           2   $0.0148        $0.0074
-2026-11-01           3   $0.0127        $0.0042
-Total                5   $0.0275        $0.0055
+Day (UTC)    Questions      Cost   Per question   Median     p95
+2026-11-02           2   $0.0148        $0.0074    4.8 s   6.1 s
+2026-11-01           3   $0.0127        $0.0042    3.9 s   5.2 s
+Total                5   $0.0275        $0.0055    4.1 s   6.1 s
 ```
 
 - Only questions that reached the agent count. Ones turned away first, like an invalid one or one over the daily cap, cost nothing, and aren't runs.
 - The cost is DashGen's estimate: the provider's token counts at the prices in `backend/src/config.ts`. The real numbers are Google's bill, under **Spend** in AI Studio, and Claude's usage, in the Console.
-- On AWS, every session starts the `runs` table over ([roadmap](../roadmap.md), step 5), so the report covers one session.
+- The total's median and p95 come from all the runs, not from the days'.
+- On AWS, `make aws-cost` prints the same report for the session's runs. The database is private, so it runs the report as a one-off ECS task in the session, which takes about a minute: on the image the backend runs, with the migrations' database settings. It prints the report only once CloudWatch has all of it, down to the Total row, and nothing else, so `make aws-cost > costs.txt` saves just the report.
+- Every session starts the `runs` table over ([roadmap](../roadmap.md), step 5), and `make aws-down` deletes it. To keep a session's numbers, run `make aws-close` first, so no more questions come in, then `make aws-cost > costs.txt`, then `make aws-down`. If you keep the session after all, `make aws-open` reopens the door.
 
 AWS's own costs have budget alerts at $10, $25 and $50 ([AWS account runbook](aws-account.md#4-budget-alerts)).
