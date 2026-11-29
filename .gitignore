@@ -10,6 +10,10 @@ build/
 .env.*
 !.env.example
 
+# Playwright's output (e2e/): each run's report, traces and screenshots
+e2e/playwright-report/
+e2e/test-results/
+
 # Log files
 *.log
 

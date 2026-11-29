@@ -82,7 +82,7 @@ The tables are in [design.md](design.md#the-metrics-tables), and the module's re
 | `npm run cost` | Prints each UTC day's questions from the `runs` table, what they cost, and the cost per question ([runbook](runbooks/costs.md)) |
 | `npm run db:generate --workspace backend -- --name <change>` | After a schema change: writes the next SQL migration, to commit with it. Never `npx drizzle-kit`, which reads `backend/.env` |
 
-Database tests run against a separate throwaway Postgres on port 5433, and DynamoDB Local on 8001 (`compose.test.yaml`), which `make check` starts. Each test file creates its own database or table there and drops it afterwards. To use another Postgres, 18 or later since the migrations use its `uuidv7()`, set `TEST_DATABASE_URL` in the shell to its admin URL, and `TEST_DYNAMODB_ENDPOINT` for another DynamoDB Local.
+Database tests run against a separate throwaway Postgres on port 5433, and DynamoDB Local on 8001 (`compose.test.yaml`), which `make check` starts. Each test file creates its own database or table there and drops it afterwards, and so does the backend of the end-to-end tests (`make e2e`). To use another Postgres, 18 or later since the migrations use its `uuidv7()`, set `TEST_DATABASE_URL` in the shell to its admin URL, and `TEST_DYNAMODB_ENDPOINT` for another DynamoDB Local.
 
 ## Configuration
 

@@ -1,6 +1,6 @@
 # Repo-wide and infrastructure commands. The TypeScript packages have npm
 # scripts of their own: `npm run dev` starts the backend.
-.PHONY: help install db dev fmt check clean aws-up aws-deploy aws-image aws-migrate aws-cost aws-start aws-open aws-close aws-down
+.PHONY: help install db dev fmt check e2e e2e-watch clean aws-up aws-deploy aws-image aws-migrate aws-cost aws-start aws-open aws-close aws-down
 
 help:
 	@echo "DashGen — available commands:"
@@ -9,6 +9,8 @@ help:
 	@echo "  make dev        Start them, the backend (:3000) and the page (:5173)"
 	@echo "  make fmt        Format the TypeScript code"
 	@echo "  make check      Run every formatter, linter, type checker and test"
+	@echo "  make e2e        Run the end-to-end tests: the built page in Chromium, with the backend on a fake model (backend :3100, page :4174)"
+	@echo "  make e2e-watch  Play the same tests slowly, one at a time, in a Chromium window you can watch"
 	@echo "  make clean      Remove installed packages"
 	@echo "  make aws-up     Build the session stack on AWS, after showing its plan, deploy the backend on CI's main image, and open the API's door (costs money by the hour; needs the model's key, TF_VAR_gemini_api_key or TF_VAR_anthropic_api_key). TF_VAR_image_tag=dev runs your own code instead"
 	@echo "  make aws-deploy Deploy the backend's code: your own code's image in a dev session, the migrations, then the backend"
@@ -43,6 +45,24 @@ fmt:
 
 check:
 	scripts/check.sh
+
+# The end-to-end tests (e2e/, ADR-0024), apart from make check: they need a
+# browser, Chromium's headless shell, which the first run downloads. They run
+# on the test containers, as make check does, and on a fresh build of the page.
+e2e:
+	docker compose --file compose.test.yaml up --detach --wait --quiet-pull
+	npx playwright install --only-shell chromium
+	npm run --silent build --workspace frontend -- --logLevel warn
+	npm run --silent test:e2e
+
+# The same tests, slowly, in a window you can watch (e2e/watch.config.ts). A
+# window needs the full Chromium, not only its headless shell: the first run
+# downloads it, about 200 MB.
+e2e-watch:
+	docker compose --file compose.test.yaml up --detach --wait --quiet-pull
+	npx playwright install chromium
+	npm run --silent build --workspace frontend -- --logLevel warn
+	npx playwright test --config e2e/watch.config.ts
 
 clean:
 	rm -rf node_modules backend/node_modules frontend/node_modules packages/*/node_modules
