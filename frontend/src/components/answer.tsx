@@ -4,6 +4,7 @@ import {
   Check,
   CircleAlert,
   MessageCircleQuestion,
+  Play,
   RotateCcw,
   SearchX,
   Table,
@@ -13,6 +14,7 @@ import { lazy, type ReactNode, Suspense, useId, useState } from "react";
 import { formatValue, formatX, xValuesOf } from "../chart/format.ts";
 import { chartHeight } from "../chart/legend.ts";
 import { summary } from "../chart/summary.ts";
+import { DEMO_VIDEO_URL } from "../demo.ts";
 import { cn } from "../lib/utils.ts";
 import { describeStep } from "../steps.ts";
 import type { Pins } from "../pins.ts";
@@ -27,7 +29,7 @@ import { ChartActions } from "./chart-actions.tsx";
 import { ChartBoundary } from "./chart-boundary.tsx";
 import { DrawingChart } from "./drawing-chart.tsx";
 import { ServiceTable } from "./service-table.tsx";
-import { Button } from "./ui/button.tsx";
+import { Button, buttonVariants } from "./ui/button.tsx";
 import {
   Card,
   CardContent,
@@ -617,6 +619,20 @@ function Failed({
             <RotateCcw aria-hidden />
             Try again
           </Button>
+        </CardContent>
+      )}
+      {/* Today's questions are used up, but the video still shows DashGen answering. */}
+      {failure.code === "daily_cap" && (
+        <CardContent>
+          <a
+            href={DEMO_VIDEO_URL}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            <Play aria-hidden />
+            Watch the demo video
+          </a>
         </CardContent>
       )}
     </Card>
