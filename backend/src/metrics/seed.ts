@@ -119,8 +119,17 @@ export function generatePoints(now: Date) {
   return rows;
 }
 
+export interface SeedOptions {
+  /** Stops the seed before its next batch, as when the e2e backend is stopped while it starts. */
+  signal?: AbortSignal;
+}
+
 /** Replaces all sample data in one transaction, so a failure leaves the old data intact. */
-export async function seedMetrics(db: Db, now: Date): Promise<number> {
+export async function seedMetrics(
+  db: Db,
+  now: Date,
+  { signal }: SeedOptions = {},
+): Promise<number> {
   const rows = generatePoints(now);
   await db.transaction(async (tx) => {
     await tx.delete(points);
@@ -130,6 +139,7 @@ export async function seedMetrics(db: Db, now: Date): Promise<number> {
     await tx.insert(metrics).values([...METRICS]);
     // Batches stay far below Postgres's limit of 65,535 parameters a statement.
     for (let i = 0; i < rows.length; i += 1_000) {
+      signal?.throwIfAborted();
       await tx.insert(points).values(rows.slice(i, i + 1_000));
     }
   });

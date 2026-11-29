@@ -1,0 +1,9 @@
+{
+  // The e2e tests run in Node, and their page.evaluate() callbacks in the
+  // browser, so they get the DOM's types too. Playwright runs the .ts files.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"]
+  },
+  "include": ["*.ts"]
+}

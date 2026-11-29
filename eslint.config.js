@@ -5,8 +5,8 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  // Build output.
-  globalIgnores(["**/dist/"]),
+  // Build output, and Playwright's reports, which hold its own scripts.
+  globalIgnores(["**/dist/", "e2e/playwright-report/", "e2e/test-results/"]),
   eslint.configs.recommended,
   // The type-aware rules catch mistakes like a promise nobody awaits.
   tseslint.configs.strictTypeChecked,

@@ -48,6 +48,21 @@ describe("metrics module", () => {
       assert.ok(range);
       assert.equal(range.last?.toISOString(), "2026-10-27T10:00:00.000Z");
     });
+
+    it("stops before its next batch once its signal aborts, and keeps the old data", async () => {
+      // A day later, so the data it would write ends a day later too.
+      const seeding = seedMetrics(db(), new Date(NOW.getTime() + DAY_MS), {
+        signal: AbortSignal.abort(),
+      });
+      await assert.rejects(seeding, { name: "AbortError" });
+      assert.equal(await db().$count(points), 7_200);
+
+      const [range] = await db()
+        .select({ last: max(points.recordedAt) })
+        .from(points);
+      assert.ok(range);
+      assert.equal(range.last?.toISOString(), "2026-10-27T10:00:00.000Z");
+    });
   });
 
   describe("listServices", () => {
