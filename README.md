@@ -9,6 +9,12 @@ Natural-language dashboard generator. Type a question in plain English, an LLM a
 
 > **Work in progress.** It works locally today: ask a question in the browser, watch the agent's steps arrive, and get the chart. The guardrails and the AWS deploy come next; see the [roadmap](docs/roadmap.md).
 
+## Demo
+
+The live demo on AWS, in 97 seconds with no sound. A question on the page gets the agent's steps and a bar chart. Then Claude chat asks DashGen through its MCP connector, and the chart link in Claude's answer opens on the page, with its data table.
+
+https://github.com/user-attachments/assets/c30e4403-bd0f-4369-8734-d064447e8794
+
 ## What it will do
 
 You type: *"Show errors for payments-service this week"*

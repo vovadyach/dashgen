@@ -11,6 +11,7 @@ import {
 import type { Ref } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DEMO_VIDEO_URL } from "../src/demo.ts";
 import { STREAM_RETRY_MS } from "../src/run.ts";
 import {
   CHART,
@@ -740,6 +741,24 @@ describe("the page", () => {
       expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     },
   );
+
+  it("offers the demo video once today's questions are used up, and only then", async () => {
+    const video = () =>
+      screen.queryByRole("link", { name: "Watch the demo video" });
+    const capReached =
+      "DashGen has answered its 150 questions for today. Ask again after midnight UTC.";
+    answerAsk(503, { error: { code: "daily_cap", message: capReached } });
+    const user = renderPage();
+    await ask(user);
+    await screen.findByText(capReached);
+    expect(video()?.getAttribute("href")).toBe(DEMO_VIDEO_URL);
+
+    const rateLimited = "Rate limit exceeded, try again later.";
+    answerAsk(429, { error: { code: "rate_limited", message: rateLimited } });
+    await ask(user);
+    await screen.findByText(rateLimited);
+    expect(video()).toBeNull();
+  });
 
   it("fails at once when the browser says it's offline, instead of holding the question to send later", async () => {
     const fetch = stubAsk(() =>

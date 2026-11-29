@@ -2,6 +2,7 @@ import { type Chart, EXAMPLE_QUESTIONS } from "@dashgen/contracts";
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DEMO_VIDEO_URL } from "../src/demo.ts";
 import { PINS_KEY } from "../src/pins.ts";
 import { CHART, CLARIFY, RUN_ID } from "./fixtures/run.ts";
 import { lastStream } from "./helpers/event-source.ts";
@@ -159,6 +160,15 @@ describe("the page, when DashGen is offline", () => {
     );
     await screen.findByText(/Pinned .+\. It keeps the numbers it had then\./);
     screen.getByText("line chart");
+  });
+
+  it("links to the demo video, in a new tab, to show DashGen answering", async () => {
+    answerHealth(503, OFFLINE);
+    renderPage();
+    await screen.findByText(BANNER);
+    const video = screen.getByRole("link", { name: "Watch the demo video" });
+    expect(video.getAttribute("href")).toBe(DEMO_VIDEO_URL);
+    expect(video.getAttribute("target")).toBe("_blank");
   });
 
   it("switches to the banner when a question gets CloudFront's offline 503, as after a session ends", async () => {
