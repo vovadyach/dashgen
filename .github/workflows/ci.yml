@@ -29,6 +29,13 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
+      # Only Terraform's CLI, for terraform fmt in scripts/check.sh: no init,
+      # no providers and no AWS. The same version as in terraform.yml: change
+      # both together.
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
       - run: scripts/check.sh
 
   # The end-to-end tests (e2e/, ADR-0024): the built page in Chromium, with the

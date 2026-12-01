@@ -22,7 +22,7 @@ These rules are for every coding agent. Claude Code reads them through `CLAUDE.m
 - `make check` runs every formatter, linter, type checker and test. Run it before you finish any change: it must pass, and CI (`.github/workflows/ci.yml`) runs it on every pull request. After a push to `main`, CI also deploys the page.
 - `make e2e` runs the end-to-end tests: it starts the test containers, downloads Chromium's headless shell the first time, and builds the page. Playwright then starts the backend on :3100, with a fake model, and the page on :4174, so `make dev` can keep running. `make check` doesn't run them, so run `make e2e` after changing what the page shows or what the API sends. CI runs them on every pull request, beside `make check`. To watch them, `make e2e-watch` plays them slowly, one at a time, in a Chromium window (`e2e/watch.config.ts`).
 - `make install` runs `npm ci` at the root, which installs every TypeScript workspace and the shared tools.
-- `make fmt` formats the TypeScript code.
+- `make fmt` formats the TypeScript code, and the Terraform files git would commit (`scripts/terraform-files.sh`).
 - `make dev` starts Postgres, DynamoDB Local, the backend and the page in one terminal, and Ctrl+C stops the backend and the page. To start one alone, `npm run dev` starts the backend on :3000, and `npm run dev:frontend` the page on :5173, which forwards `/api` to the backend. `make` is for repo-wide and infrastructure commands, npm scripts for the TypeScript packages.
 - `docker compose up` runs the backend in its container too, as AWS will: it builds `backend/Dockerfile`, applies the migrations and the seed, then starts the backend on :3000.
 - `make db` starts Postgres on localhost:5432 and DynamoDB Local on localhost:8000 in Docker, with Postgres's passwords from the root `.env` that the user makes from `.env.example`. Don't create that file: for a test run, set `POSTGRES_PASSWORD` and `DASHGEN_DB_PASSWORD` as environment variables instead.
@@ -45,6 +45,7 @@ These rules are for every coding agent. Claude Code reads them through `CLAUDE.m
 ## AWS (from step 5)
 
 - All infrastructure is Terraform; nothing is changed only in the console.
+- `make check` runs `terraform fmt -check` on the Terraform files in `infra/` that git would commit (`scripts/terraform-files.sh`) when Terraform is installed, and CI always does. Never on an ignored `terraform.tfvars`: it holds private values, and a diff would print them. `make fmt` fixes what it finds, in the same files. Don't run `terraform fmt -recursive`, which rewrites the ignored ones too. A pull request that changes `infra/` also runs `terraform validate` on each stack (`.github/workflows/terraform.yml`), which catches a wrong name or an undeclared variable before the next apply. It downloads the AWS provider, so `make check` doesn't run it.
 - GitHub Actions reaches AWS through OIDC. No AWS keys in GitHub.
 - Never create an AWS Organization or Control Tower: that ends the Free plan and its credits.
 - End every AWS work session with `make aws-down`, which destroys only the session stack, `infra/aws/session`. Never run `terraform destroy` on `infra/aws/account` or `infra/aws/always-on`, which stay.
