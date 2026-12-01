@@ -7,7 +7,7 @@ help:
 	@echo "  make install    Install the packages for every TypeScript workspace"
 	@echo "  make db         Start Postgres (localhost:5432) and DynamoDB Local (:8000) in Docker"
 	@echo "  make dev        Start them, the backend (:3000) and the page (:5173)"
-	@echo "  make fmt        Format the TypeScript code"
+	@echo "  make fmt        Format the TypeScript and Terraform code"
 	@echo "  make check      Run every formatter, linter, type checker and test"
 	@echo "  make e2e        Run the end-to-end tests: the built page in Chromium, with the backend on a fake model (backend :3100, page :4174)"
 	@echo "  make e2e-watch  Play the same tests slowly, one at a time, in a Chromium window you can watch"
@@ -40,8 +40,16 @@ dev: db
 	npm run dev:frontend & front=$$!; \
 	while kill -0 $$back 2>/dev/null && kill -0 $$front 2>/dev/null; do sleep 1; done
 
+# Terraform's files too, the ones git would commit (scripts/terraform-files.sh),
+# so never an ignored terraform.tfvars. In bash with pipefail, since make's sh
+# would take xargs's 0 even when the list failed.
 fmt:
 	npm run --silent format -- --log-level warn
+	@if command -v terraform >/dev/null; then \
+	  bash -o pipefail -c 'scripts/terraform-files.sh | xargs -0 -r terraform fmt'; \
+	else \
+	  echo "Terraform isn't installed, so its files aren't formatted."; \
+	fi
 
 check:
 	scripts/check.sh

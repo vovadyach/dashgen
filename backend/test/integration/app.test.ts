@@ -3,7 +3,13 @@ import { randomUUIDv7 } from "node:crypto";
 import { describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { AskResponse, ErrorBody, RunEvent } from "@dashgen/contracts";
+import {
+  type AskResponse,
+  type ErrorBody,
+  INTERNAL_ERROR,
+  type RunEvent,
+} from "@dashgen/contracts";
+import { DrizzleQueryError } from "drizzle-orm";
 
 import type { Model } from "../../src/agent/types.ts";
 import { LOG_LEVELS } from "../../src/logger.ts";
@@ -726,6 +732,59 @@ describe("HTTP API", () => {
       assert.equal(response.statusCode, 400);
       assert.equal(response.json<ErrorBody>().error.code, "bad_request");
       assertRecentUuidV7(response.headers["x-request-id"]);
+    });
+
+    it("answers a body that isn't JSON with bad_request", async (t) => {
+      const app = await startApp(t);
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/ask",
+        headers: { "content-type": "application/json" },
+        payload: '{"question": "Show errors',
+      });
+
+      assert.equal(response.statusCode, 400);
+      assert.equal(response.json<ErrorBody>().error.code, "bad_request");
+    });
+
+    it("answers a bug with internal_error, which hides it, and logs it once, without its query's values", async (t) => {
+      const lines: string[] = [];
+      const app = await startApp(
+        t,
+        {},
+        {
+          logger: true,
+          logStream: {
+            write: (line) => {
+              lines.push(line);
+            },
+          },
+        },
+      );
+      // A route with a bug: a failed query, whose message lists its values.
+      app.get("/api/broken", () => {
+        throw new DrizzleQueryError(
+          "select * from runs where question = $1",
+          ["a visitor's question"],
+          new Error("Connection terminated unexpectedly"),
+        );
+      });
+
+      const response = await app.inject({ method: "GET", url: "/api/broken" });
+
+      assert.equal(response.statusCode, 500);
+      assert.deepEqual(response.json(), {
+        error: { code: INTERNAL_ERROR.code, message: INTERNAL_ERROR.message },
+      });
+      // In no line of the log, not only the error's own.
+      assert.doesNotMatch(lines.join("\n"), /a visitor's question/);
+      const logged = lines.filter(
+        (line) =>
+          (JSON.parse(line) as { msg?: string }).msg === "unexpected error",
+      );
+      assert.equal(logged.length, 1);
+      assert.match(logged[0] ?? "", /Failed query: select \* from runs/);
     });
   });
 
