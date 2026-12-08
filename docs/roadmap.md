@@ -149,8 +149,8 @@ The rest, in the order to build them. The $20 Gemini spend cap from step 4 comes
 - [x] Full stack redeployed
 - [x] Demo video
 - [x] The daily cap's message links to the demo video
-- [ ] README for engineers: architecture, real numbers (eval accuracy, cost per question, latency) and a "One thing I got wrong" section
-- [ ] Stack torn down
+- [x] README for engineers: architecture, real numbers (eval accuracy, cost per question, latency) and a "One thing I got wrong" section
+- [x] Stack torn down
 
 **Done when:** the README has the demo video and real numbers, and the stack is destroyed.
 

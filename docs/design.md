@@ -68,12 +68,14 @@ Approximate on-demand prices in us-east-1. Check them in the AWS pricing calcula
 | NAT gateway | $0.045 |
 | Load balancer | $0.0225, plus a little per use |
 | Postgres (db.t4g.micro) | $0.016 |
+| Its 20 GB of storage, at $0.115 a GB a month | $0.003 |
+| Three secrets, at $0.40 a month each | $0.0015 |
 | One Fargate task (0.25 vCPU, 0.5 GB), on ARM | $0.0099 |
 | Three public IPv4 addresses | $0.015 |
 | **Total** | **about $0.11** |
 
 - A 4-hour session costs about $0.45, so ten sessions a month cost about $5.
-- Left running all month, the same stack would cost about $80.
+- Left running all month, the same stack would cost about $82.
 - Fixed costs: the [always-on part](#on-aws) costs a few cents a month at this traffic, and there's no domain ([ADR-0003](decisions/0003-cloudfront-front-door.md)).
 - The AWS Free plan credits cover this at first.
 

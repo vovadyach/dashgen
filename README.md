@@ -7,7 +7,7 @@
 
 Natural-language dashboard generator. Type a question in plain English, an LLM agent decides which tools to call, fetches the data, and renders a chart.
 
-> **Work in progress.** It works locally today: ask a question in the browser, watch the agent's steps arrive, and get the chart. The guardrails and the AWS deploy come next; see the [roadmap](docs/roadmap.md).
+> **Done:** the [roadmap](docs/roadmap.md)'s 9 steps are built. On AWS, the backend runs only during work sessions. Between them, the page still opens, and pinned charts and share links still draw, but it can't take questions. The [demo](#demo) shows a session.
 
 ## Demo
 
@@ -15,7 +15,7 @@ The live demo on AWS, in 97 seconds with no sound. A question on the page gets t
 
 https://github.com/user-attachments/assets/c30e4403-bd0f-4369-8734-d064447e8794
 
-## What it will do
+## What it does
 
 You type: *"Show errors for payments-service this week"*
 
@@ -30,46 +30,85 @@ Each question gets one chart. A vague question gets a few complete questions to 
 
 ## The data
 
-DashGen comes with made-up sample data, so anyone can try it without bringing their own: error counts and latency for five fake services (`auth-service`, `payments-service`, `checkout-api`, `search-service`, `notifications-worker`). Step 2 puts it in Postgres, filled by a seed script with 30 days of hourly data ending today, so a question about "this week" always has data.
+DashGen comes with made-up sample data, so anyone can try it without bringing their own: error counts and latency for five fake services (`auth-service`, `payments-service`, `checkout-api`, `search-service`, `notifications-worker`). It lives in Postgres, where a seed script writes 30 days of hourly data, ending the hour it runs. Every deploy runs the seed, so a question about "this week" gets 7 full days. In a session that stays up for days, the data falls behind by a day each day, until `make aws-migrate` runs the seed again ([runbook](docs/runbooks/deploy.md#the-session-stack)).
 
 Uploading your own CSV or Excel file is on the roadmap's Later list.
 
 ## Architecture
 
-Where it's headed (the [status](#status) table says what exists today):
+What runs during an AWS session ([design](docs/design.md#on-aws) has every part). Between sessions, CloudFront's function answers `/api/*` itself, with 503 "offline".
 
-```
-┌─────────────────┐
-│   Frontend      │  React + TypeScript + AG Charts
-│   (CloudFront)  │  TanStack Query, EventSource
-└────────┬────────┘
-         │ HTTPS: REST calls, steps streamed over SSE
-         ▼
-┌─────────────────┐
-│   Backend       │  Node.js + Fastify + TypeScript
-│   (ECS Fargate) │  modules: api, agent (Gemini or Claude loop), metrics, runs, cap
-└────────┬────────┘
-         │ SQL through Drizzle
-         ▼
-┌─────────────────┐
-│   Postgres      │  metric time series and the log of questions
-│   (RDS)         │
-└─────────────────┘
+```mermaid
+flowchart LR
+    browser(["Browser"])
+    mcp(["Claude chat, Claude Code<br/>or another MCP client"])
+    model["Claude Haiku 5.5 API<br/>or Gemini's"]
+    turnstile["Cloudflare Turnstile"]
+
+    subgraph always ["Always on: a few cents a month"]
+        cf["CloudFront<br/>the page from S3,<br/>/api/* through a function"]
+        cap[("DynamoDB<br/>the daily cap")]
+    end
+
+    subgraph session ["Session stack: about $0.11 an hour"]
+        alb["Load balancer<br/>only from our CloudFront"]
+        backend["Backend on ECS Fargate<br/>Node.js, Fastify:<br/>the agent and its tools"]
+        db[("Postgres on RDS<br/>metrics and runs")]
+    end
+
+    browser -->|"the page, questions<br/>and steps over SSE"| cf
+    mcp -->|"/api/mcp"| cf
+    cf -->|"/api/*, with a secret header"| alb --> backend
+    browser -.->|"invisible check"| turnstile
+    backend -->|"checks the token"| turnstile
+    backend -->|"tool calling"| model
+    backend -->|"takes one of today's 150"| cap
+    backend -->|"SQL through Drizzle"| db
 ```
 
 **Two parts, each doing one job:**
 - **Frontend:** question box, the steps as they happen, the chart, pinned charts
 - **Backend:** one service that runs the agent, answers its metric queries and enforces the limits. Its modules talk as function calls, and could become separate services if they ever need to ([why one backend](docs/decisions/0005-one-backend.md))
 
-More detail: [docs/architecture.md](docs/architecture.md) covers what runs today, including each API, and [docs/design.md](docs/design.md) the target design, with requirements, cost estimates and diagrams.
+**Choices worth knowing:**
+- **The model only picks tools.** It never writes SQL: it names a service, a metric and a number of days, and the backend runs its own query. It never sends numbers either: `create_chart` names query results, and the backend fills in the data. Every reply is a tool call checked against a strict schema, so code can grade the evals, and MCP clients get the same `list_services`, `query_metrics` and `create_chart` ([the tools](docs/design.md#the-agents-tools)).
+- **Every question has limits:** 6 model calls, 25 seconds, 1,024 output tokens a call on Claude (512 on Gemini), 24,000 input tokens and 10 queries. Before a question reaches the agent, it must pass a rate limit of 10 a minute per IP, Turnstile's bot check and the daily cap of 150, so Claude costs at most $0.82 a day ([design](docs/design.md#the-daily-cap)).
+- **AWS only during sessions.** CloudFront, the page's bucket, the daily cap's table and the image registry stay on. `make aws-up` adds the rest, and `make aws-down` removes it, so AWS costs about $5 a month instead of $82 ([runbook](docs/runbooks/deploy.md)).
+- **Exactly one backend task,** since the rate limit and the events of runs in progress live in its memory. So a deploy stops the old task first, with about a minute of downtime ([design](docs/design.md#on-aws)).
+
+More detail: [docs/architecture.md](docs/architecture.md) covers each part and its API, and [docs/design.md](docs/design.md) the design, with requirements, cost estimates and diagrams.
+
+## Numbers
+
+From the evals, and from the live demo on AWS:
+
+| What | Number | Source |
+|---|---|---|
+| Eval accuracy | 54 of 54 runs right: 27 questions, twice each, on Claude Haiku 5.5. The first baseline got 46 of 54 | [Scores](backend/evals/cases.md#scores) |
+| A full eval run | $0.045 for the 54 runs | [Scores](backend/evals/cases.md#scores) |
+| Cost per question | $0.0008 on average, and $0.0085 for all 11. The limits allow at most $0.0055 | `make aws-cost`: the 11 questions of the live demo's first week, Nov 24 to Dec 1, 2026 |
+| The agent's time per question | Median 1.7 s, p95 3.6 s | The same 11 questions |
+| AWS during a session | About $0.11 an hour, so $82 a month if it never stopped | [Runbook](docs/runbooks/deploy.md#the-session-stack) |
+| AWS for the live demo | About $37: the session stack was up 332 hours, Nov 24 to Dec 7, 2026, and AWS charges by the hour, not by the question | The database's create and delete times in CloudTrail. The Free plan's credits went down $36.31 in that time |
+| First paint on Slow 3G | 2.6 s, where the page used to stay blank until 6.6 s | [ADR-0020](docs/decisions/0020-first-paint-in-index-html.md) |
+
+11 questions is a small sample, so their p95 is close to the slowest one.
+
+## One thing I got wrong
+
+The page needs the site key of DashGen's Cloudflare Turnstile widget. It's public, so CI builds the page with a GitHub repository variable, `TURNSTILE_SITE_KEY`, not a secret. I put the widget's secret key there. The deploy built the secret into the public page, and the job's log printed it: GitHub hides secrets in logs, but not variables. Turnstile also failed for every visitor, with error 400020.
+
+The fix, in [PR #48](https://github.com/vovadyach/dashgen/pull/48): I rotated the secret key in Cloudflare, and `scripts/build-page.sh` now stops before anything deploys when the key has more than 32 characters. A site key has at most 32, and a secret key more. The script prints only the length.
+
+The lesson: when a build puts a value into public files, check that the value looks like a public one. A name like `SITE_KEY` doesn't stop a paste into the wrong box.
 
 ## Status
 
 | Part | Tech | Today |
 |---|---|---|
 | Backend (`backend/`) | Node.js 26, Fastify, TypeScript, Zod | Takes a question, runs the agent, streams its steps over SSE and saves the run, with a per-IP rate limit, a Cloudflare Turnstile bot check and a daily cap of 150 questions ([API](docs/architecture.md#backend-api)) |
-| Database | Postgres 18, Docker Compose | Runs locally: one `dashgen` database, with tables from Drizzle migrations |
-| Daily cap | DynamoDB Local, Docker Compose | Runs locally: today's count of questions ([why DynamoDB](docs/decisions/0014-daily-cap-in-dynamodb.md)) |
+| Database | Postgres 18: Docker Compose locally, RDS on AWS | One `dashgen` database, with tables from Drizzle migrations |
+| Daily cap | DynamoDB: DynamoDB Local in Docker Compose, a table on AWS | Today's count of questions ([why DynamoDB](docs/decisions/0014-daily-cap-in-dynamodb.md)) |
 | Data access | Drizzle | The `metrics` module: 30 days of seeded hourly data, in daily or hourly buckets with a summary ([data](docs/architecture.md#data)) |
 | Agent | Gemini (`@google/genai`) or Claude Haiku 5.5 (`@anthropic-ai/sdk`), as `AI_MODEL` says | The [five tools](docs/design.md#the-agents-tools), an adapter for each provider, and the loop that runs them ([why hand-written](docs/decisions/0010-agent-loop.md), [why one setting](docs/decisions/0016-ai-model-setting.md)) |
 | MCP server (`backend/src/mcp/`) | `@modelcontextprotocol/sdk`, over stdio, and over HTTP at `/api/mcp` during AWS sessions | Gives Claude Code, Claude chat or any MCP client `list_services`, `query_metrics` and `create_chart`, whose link opens the chart in the page ([how](#ask-dashgen-from-claude), [ADR-0022](docs/decisions/0022-mcp-server.md), [ADR-0023](docs/decisions/0023-remote-mcp.md)) |
@@ -105,7 +144,7 @@ npm run db:seed        # 30 days of hourly sample data, ending this hour
 
 `npm run cost` prints each day's questions, what they cost and how long they took, from the `runs` table, and `make aws-cost` prints it for an AWS session. The [costs runbook](docs/runbooks/costs.md) has it, how to set Gemini's spend cap, and how to use Claude on a Max plan's credits.
 
-To run the backend the way AWS will, in its container, use `docker compose up`: it starts the databases, applies the migrations and the seed, then starts the backend on :3000. Stop `npm run dev` first, since both use port 3000.
+To run the backend the way AWS does, in its container, use `docker compose up`: it starts the databases, applies the migrations and the seed, then starts the backend on :3000. Stop `npm run dev` first, since both use port 3000.
 
 Once Postgres is set up, `make dev` runs everything in one terminal: Postgres, DynamoDB Local, the backend and the page. Ctrl+C stops the backend and the page, and the two databases keep running. DynamoDB Local keeps the daily cap's count in memory, so restarting it starts the count over, and the backend makes its table again when it starts.
 
