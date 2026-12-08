@@ -80,15 +80,16 @@ More detail: [docs/architecture.md](docs/architecture.md) covers each part and i
 
 ## Numbers
 
-From the evals, and from the week the live demo was up on AWS:
+From the evals, and from the live demo on AWS:
 
 | What | Number | Source |
 |---|---|---|
 | Eval accuracy | 54 of 54 runs right: 27 questions, twice each, on Claude Haiku 5.5. The first baseline got 46 of 54 | [Scores](backend/evals/cases.md#scores) |
 | A full eval run | $0.045 for the 54 runs | [Scores](backend/evals/cases.md#scores) |
-| Cost per question | $0.0008 on average, and $0.0085 for all 11. The limits allow at most $0.0055 | `make aws-cost`: 11 questions on the live demo, Nov 24 to Dec 1, 2026 |
+| Cost per question | $0.0008 on average, and $0.0085 for all 11. The limits allow at most $0.0055 | `make aws-cost`: the 11 questions of the live demo's first week, Nov 24 to Dec 1, 2026 |
 | The agent's time per question | Median 1.7 s, p95 3.6 s | The same 11 questions |
 | AWS during a session | About $0.11 an hour, so $82 a month if it never stopped | [Runbook](docs/runbooks/deploy.md#the-session-stack) |
+| AWS for the live demo | About $37: the session stack was up 332 hours, Nov 24 to Dec 7, 2026, and AWS charges by the hour, not by the question | The database's create and delete times in CloudTrail. The Free plan's credits went down $36.31 in that time |
 | First paint on Slow 3G | 2.6 s, where the page used to stay blank until 6.6 s | [ADR-0020](docs/decisions/0020-first-paint-in-index-html.md) |
 
 11 questions is a small sample, so their p95 is close to the slowest one.
