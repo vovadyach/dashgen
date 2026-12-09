@@ -169,7 +169,7 @@ During a session, the backend serves DashGen's MCP tools at `/api/mcp`, for Clau
 - One NAT gateway, in the first zone, which the private subnets use to reach the internet.
 - Gateway endpoints for DynamoDB and S3, so the daily cap's requests and the image's layers skip the NAT gateway, for free.
 - The VPC's default security group, with its rules removed, so anything that forgets to pick a group gets no traffic.
-- Postgres 18.6 on RDS: one db.t4g.micro in one zone of the private subnets, with 20 GB of encrypted storage. Its database and its admin user are both called `dashgen`, and it accepts only TLS connections.
+- Postgres 18.7 on RDS: one db.t4g.micro in one zone of the private subnets, with 20 GB of encrypted storage. Its database and its admin user are both called `dashgen`, and it accepts only TLS connections.
 - Security groups for the load balancer, the backend's tasks and the database. The load balancer's lets in only CloudFront's addresses, from a list AWS keeps up to date (`com.amazonaws.global.cloudfront.origin-facing`), and reaches only the backend, on port 3000. The backend's lets in only the load balancer, and may reach Postgres, on port 5432, and HTTPS: ECR, Secrets Manager, CloudWatch Logs, DynamoDB, and Gemini or Claude. Only the backend's group can reach Postgres.
 - No backups and no final snapshot: each session starts with a new, empty database, and `make aws-down` deletes it with its data.
 - The database's password, which RDS makes and keeps in a Secrets Manager secret of its own, named `rds!db-` and an ID. It's never in Terraform's state or the repo, and RDS deletes it with the database, at once, with no recovery window.
