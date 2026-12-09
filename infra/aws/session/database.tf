@@ -21,7 +21,7 @@ resource "aws_db_instance" "main" {
   # newer one comes only from changing it here. To list them:
   # aws rds describe-db-engine-versions --engine postgres
   engine                     = "postgres"
-  engine_version             = "18.6"
+  engine_version             = "18.7"
   auto_minor_version_upgrade = false
 
   instance_class    = "db.t4g.micro"
