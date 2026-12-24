@@ -36,14 +36,19 @@ function viewerIp(seed: string): string {
   return `10.${[...hash.subarray(0, 3)].join(".")}`;
 }
 
-/** Opens the page, waits for its health check to pass, and asks `question`. */
-export async function ask(page: Page, question: string) {
+/** Opens the page, and waits for its health check to pass. */
+export async function open(page: Page) {
   const healthy = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/health" && response.ok(),
   );
   await page.goto("/");
   await healthy;
+}
+
+/** Opens the page, waits for its health check to pass, and asks `question`. */
+export async function ask(page: Page, question: string) {
+  await open(page);
   const box = page.getByLabel("Your question");
   await box.fill(question);
   await box.press("Enter");
